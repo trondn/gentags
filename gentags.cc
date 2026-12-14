@@ -78,16 +78,20 @@ std::unordered_map<std::string, std::vector<Entry>> repos;
 /// The manifest directory to scan, set from --manifests.
 std::filesystem::path dir;
 
+/// Repositories looked for in the manifests when ~/.gentags does not
+/// specify any "projects".
+const std::unordered_set<std::string> default_projects = {"tlm",
+                                                          "subjson",
+                                                          "phosphor",
+                                                          "sigar",
+                                                          "platform",
+                                                          "kv_engine",
+                                                          "couchstore",
+                                                          "forestdb",
+                                                          "magma"};
+
 /// Repositories to look for in the manifests; anything else is ignored.
-const std::unordered_set<std::string> include = {"tlm",
-                                                 "subjson",
-                                                 "phosphor",
-                                                 "sigar",
-                                                 "platform",
-                                                 "kv_engine",
-                                                 "couchstore",
-                                                 "forestdb",
-                                                 "magma"};
+std::unordered_set<std::string> include = default_projects;
 
 /// Deleter that closes a FILE* opened with fopen(), for use with
 /// unique_file_stream_ptr.
@@ -170,17 +174,41 @@ static std::string expand_home(std::string_view value, std::string_view home) {
     return result;
 }
 
+/**
+ * Add the repository names in a comma separated list to a set.
+ *
+ * Whitespace around each name is ignored, as are empty names.
+ *
+ * @param projects the set to add the names to
+ * @param value the comma separated list of names
+ */
+static void add_projects(std::unordered_set<std::string>& projects,
+                         std::string_view value) {
+    for (auto project : split(value, ',')) {
+        project = trim(project);
+        if (!project.empty()) {
+            projects.emplace(project);
+        }
+    }
+}
+
 /// Settings that can be read from ~/.gentags, see load_config().
 struct Config {
     std::filesystem::path manifests;
     bool have_manifests = false;
     bool push = false;
+    /// Repositories to tag; only meaningful if have_projects is set.
+    std::unordered_set<std::string> projects;
+    bool have_projects = false;
 };
 
 /**
  * Read ~/.gentags, if present, and parse its keyword=value lines.
  *
- * Recognised keywords are "manifests" and "push". Blank lines and
+ * Recognised keywords are "manifests", "push" and "projects". The
+ * value of "projects" is a comma separated list of repository names;
+ * the key may be given multiple times, and the lists are combined.
+ * Blank lines and
  * lines starting with '#' are ignored; unrecognised keywords and
  * malformed lines produce a warning on stderr but do not abort
  * parsing.
@@ -224,6 +252,9 @@ Config load_config() {
             config.have_manifests = true;
         } else if (key == "push") {
             config.push = value == "1" || value == "true" || value == "yes";
+        } else if (key == "projects") {
+            config.have_projects = true;
+            add_projects(config.projects, value);
         } else {
             std::println(stderr,
                          "warning: unknown key '{}' in {}, ignoring",
@@ -328,18 +359,28 @@ Options:
   -m, --manifests <dir>  Directory containing the manifest XML files
                          (required, unless set in ~/.gentags)
   -p, --push             Make the generated script push tags by default
+  -P, --projects <list>  Comma separated list of repositories to tag
+                         (may be repeated; replaces the list from
+                         ~/.gentags and the built-in default)
   -h, --help             Show this help text and exit
   -v, --version          Show version information and exit
 
 Configuration:
-  Defaults for --manifests and --push can be set in ~/.gentags using
-  keyword=value lines, e.g.:
+  Defaults for --manifests, --push and --projects can be set in
+  ~/.gentags using keyword=value lines, e.g.:
 
     manifests=$HOME/manifest/released/couchbase-server
     push=true
+    projects=kv_engine,platform,couchstore
 
   A leading ~ or any $HOME in the manifests value is expanded to the
   actual home directory (e.g. ~/manifest/... also works).
+
+  projects is a comma separated list, and may be given on several
+  lines (the lists are combined). If it is not set, the following
+  repositories are tagged:
+    tlm, subjson, phosphor, sigar, platform, kv_engine, couchstore,
+    forestdb, magma
 
   Command line options override ~/.gentags.
 
@@ -381,6 +422,7 @@ int main(int argc, char** argv) {
             {"version", no_argument, nullptr, 'v'},
             {"manifests", required_argument, nullptr, 'm'},
             {"push", no_argument, nullptr, 'p'},
+            {"projects", required_argument, nullptr, 'P'},
             {nullptr, 0, nullptr, 0},
     };
 
@@ -390,9 +432,14 @@ int main(int argc, char** argv) {
     if (have_manifests) {
         dir = config.manifests;
     }
+    if (config.have_projects) {
+        include = std::move(config.projects);
+    }
+    bool have_cli_projects = false;
+    std::unordered_set<std::string> cli_projects;
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "hvm:p", long_options, nullptr)) !=
+    while ((opt = getopt_long(argc, argv, "hvm:pP:", long_options, nullptr)) !=
            -1) {
         switch (opt) {
         case 'h':
@@ -408,6 +455,10 @@ int main(int argc, char** argv) {
         case 'p':
             push = true;
             break;
+        case 'P':
+            add_projects(cli_projects, optarg);
+            have_cli_projects = true;
+            break;
         default:
             print_usage(argv[0]);
             return EXIT_FAILURE;
@@ -418,6 +469,17 @@ int main(int argc, char** argv) {
         std::println(stderr, "error: --manifests is required");
         print_usage(argv[0]);
         return EXIT_FAILURE;
+    }
+
+    if (have_cli_projects) {
+        if (cli_projects.empty()) {
+            std::println(stderr,
+                         "error: --projects requires at least one "
+                         "repository name");
+            print_usage(argv[0]);
+            return EXIT_FAILURE;
+        }
+        include = std::move(cli_projects);
     }
 
     if (optind < argc) {
