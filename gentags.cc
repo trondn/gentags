@@ -85,7 +85,9 @@ const std::unordered_set<std::string> include = {"tlm",
                                                  "sigar",
                                                  "platform",
                                                  "kv_engine",
-                                                 "couchstore"};
+                                                 "couchstore",
+                                                 "forestdb",
+                                                 "magma"};
 
 /// Deleter that closes a FILE* opened with fopen(), for use with
 /// unique_file_stream_ptr.
