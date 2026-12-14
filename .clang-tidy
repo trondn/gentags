@@ -1,0 +1,13 @@
+Checks:          '-*,modernize-*,-modernize-use-nodiscard,-modernize-use-trailing-return-type,-modernize-use-std-print,-modernize-use-designated-initializers,bugprone-sizeof-expression,bugprone-use-after-move,bugprone-unhandled-self-assignment,-google-explicit-constructor,readability-avoid-nested-conditional-operator,readability-avoid-return-with-void-value,readability-avoid-unconditional-preprocessor-if,readability-delete-null-pointer,readability-duplicate-include,readability-else-after-return,readability-enum-initial-value,readability-identifier-naming,readability-math-missing-parentheses,readability-misleading-indentation,readability-misplaced-array-index,readability-operators-representation,readability-redundant-access-specifiers,readability-redundant-casting,readability-redundant-control-flow,readability-redundant-function-ptr-dereference,readability-redundant-inline-specifier,readability-redundant-preprocessor,readability-redundant-smartptr-get,readability-redundant-string-cstr,readability-redundant-string-init,readability-reference-to-constructed-temporary,readability-simplify-subscript-expr,readability-static-definition-in-anonymous-namespace,readability-string-compare,readability-uniqueptr-delete-release,readability-use-std-min-max'
+WarningsAsErrors: ''
+HeaderFilterRegex: ''
+FormatStyle:     none
+CheckOptions:
+  - key:             modernize-use-auto.RemoveStars
+    value:           '0'
+  - key:             modernize-use-auto.MinTypeNameLength
+    value:           '5'
+  - key:             modernize-use-nullptr.NullMacros
+    value:           'NULL'
+  - key:             modernize-use-transparent-functors.SafeMode
+    value:           '1'
